@@ -346,7 +346,8 @@ uint8_t ICM_ReadMag(ICM_Axis3D *mag)
     return HAL_OK;
 }
 
-uint8_t ICM_GetAllRawData(ICM_Axis3D *accel, float * pTemp, ICM_Axis3D *gyro, ICM_Axis3D *mag)
+uint8_t ICM_GetAllRawData(ICM_Axis3D *accel, float * pTemp, ICM_Axis3D *gyro, ICM_Axis3D *mag,
+                          uint8_t *pMagOverflow)
 {
     uint8_t rawData[14]; // accel(6) + gyro(6) + temp(2)
     uint8_t magData[9];  // AK09916 ST1, HXL..HZH, TMPS, ST2
@@ -382,15 +383,23 @@ uint8_t ICM_GetAllRawData(ICM_Axis3D *accel, float * pTemp, ICM_Axis3D *gyro, IC
     mag->y = (int16_t)((magData[4] << 8) | magData[3]);
     mag->z = (int16_t)((magData[6] << 8) | magData[5]);
 
-    // ST2 bit 3 (HOFL) flags magnetic overflow.
-    if ((magData[8] & 0x08) != 0)
+    // ST2 bit 3 (HOFL) flags magnetic overflow: the mag axes of this
+    // sample are invalid, but accel/gyro/temp came from the ICM and are
+    // fine. Report it and keep the sample (sensor-fw#165: a stopped fan's
+    // magnet saturates the mag, and failing the read dropped every
+    // accel/gyro sample for as long as the fan stayed stopped).
+    uint8_t mag_ovf = ((magData[8] & 0x08) != 0) ? 1U : 0U;
+    if (mag_ovf != 0U)
     {
       static uint32_t mag_ovf_count = 0;
       mag_ovf_count++;
       if ((mag_ovf_count & 0xFF) == 1) {
-        printf("ICM OVERFLOW (%lu so far)\r\n", (unsigned long)mag_ovf_count);
+        printf("ICM mag overflow (%lu so far)\r\n", (unsigned long)mag_ovf_count);
       }
-      return HAL_ERROR;
+    }
+    if (pMagOverflow != NULL)
+    {
+      *pMagOverflow = mag_ovf;
     }
 
     return HAL_OK;

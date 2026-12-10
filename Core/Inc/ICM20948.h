@@ -141,7 +141,12 @@ float ICM_ReadTemperature(void);
 uint8_t ICM_ReadAccel(ICM_Axis3D *accel);
 uint8_t ICM_ReadGyro(ICM_Axis3D *gyro);
 uint8_t ICM_ReadMag(ICM_Axis3D *mag);
-uint8_t ICM_GetAllRawData(ICM_Axis3D *accel, float * pTemp, ICM_Axis3D *gyro, ICM_Axis3D *mag);
+/* Reads accel, gyro, temp and mag in one pass. A magnetometer overflow
+ * (AK09916 ST2.HOFL) does NOT fail the read: accel/gyro/temp are still
+ * valid, so the call returns HAL_OK and sets *pMagOverflow (if non-NULL).
+ * The mag axes of an overflowed sample are not meaningful (sensor-fw#165). */
+uint8_t ICM_GetAllRawData(ICM_Axis3D *accel, float * pTemp, ICM_Axis3D *gyro, ICM_Axis3D *mag,
+                          uint8_t *pMagOverflow);
 void ICM_DumpRegisters(void);
 
 #endif /* ICM20948_H_ */
