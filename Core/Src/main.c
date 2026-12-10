@@ -2213,7 +2213,8 @@ static void imu_service(void)
    * but every user runs here in the main loop — the frame ISRs only set
    * flags (see camera_i2c_service()) — so this blocking read can't
    * interleave with another transaction and needs no IRQ masking. */
-  uint8_t read_status = ICM_GetAllRawData(&a, &t, &g, &m);
+  uint8_t mag_ovf = 0;
+  uint8_t read_status = ICM_GetAllRawData(&a, &t, &g, &m, &mag_ovf);
 
   if (read_status != HAL_OK) {
     /* A flaky ICM fails every tick at 40 Hz — keep the signal, drop the
@@ -2230,12 +2231,17 @@ static void imu_service(void)
   memset(usb_buf, 0, 128);
   int len = snprintf(
       usb_buf, sizeof(usb_buf),
-      "{\"F\":%lu,\"G\":[%d,%d,%d],\"M\":[%d,%d,%d],\"A\":[%d,%d,%d],\"T\":%d.%02d}\r\n",
+      "{\"F\":%lu,\"G\":[%d,%d,%d],\"M\":[%d,%d,%d],\"A\":[%d,%d,%d],\"T\":%d.%02d%s}\r\n",
       (unsigned long)frame,
       g.x, g.y, g.z,
       m.x, m.y, m.z,
       a.x, a.y, a.z,
-      (int)t, (int)((t - (int)t) * 100.0f)
+      (int)t, (int)((t - (int)t) * 100.0f),
+      /* sensor-fw#165: on a mag overflow the sample is still sent, with
+       * "MO":1 marking its M axes as invalid. Hosts that don't know the
+       * key ignore it (the SDK's parser reads keys by name). Worst-case
+       * line is ~118 B, inside usb_buf[128]. */
+      (mag_ovf != 0U) ? ",\"MO\":1" : ""
   );
   USBD_IMU_SetTxBuffer(&hUsbDeviceHS, (uint8_t *)usb_buf, len);
 }
